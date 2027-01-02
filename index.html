@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trend radar</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='%23157a55'%3E%3Crect x='1' y='9' width='3' height='6'/%3E%3Crect x='6' y='5' width='3' height='10'/%3E%3Crect x='11' y='1' width='3' height='14'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --hue: 160;
+  --bg: oklch(97.5% 0.005 var(--hue));
+  --surface: oklch(99% 0.003 var(--hue));
+  --sunken: oklch(94.5% 0.007 var(--hue));
+  --border: oklch(90% 0.008 var(--hue));
+  --border-strong: oklch(68% 0.012 var(--hue));
+  --text: oklch(20% 0.01 var(--hue));
+  --muted: oklch(45% 0.014 var(--hue));
+  --accent: oklch(47% 0.11 var(--hue));
+  --accent-soft: oklch(93% 0.035 var(--hue));
+  --danger: oklch(50% 0.17 25);
+  --text-sm: 0.8125rem; --text-base: 0.9375rem; --text-lg: 1.1875rem; --text-xl: 1.375rem;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-7: 32px; --space-8: 48px;
+  --radius: 6px;
+  --control: 36px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(17% 0.008 var(--hue)); --surface: oklch(20.5% 0.009 var(--hue)); --sunken: oklch(25% 0.01 var(--hue));
+    --border: oklch(30% 0.01 var(--hue)); --border-strong: oklch(52% 0.012 var(--hue));
+    --text: oklch(94% 0.005 var(--hue)); --muted: oklch(73% 0.01 var(--hue));
+    --accent: oklch(78% 0.12 var(--hue)); --accent-soft: oklch(30% 0.05 var(--hue)); --danger: oklch(74% 0.14 25);
+  }
+}
+@media (pointer: coarse), (max-width: 700px) { :root { --control: 44px; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 400 var(--text-base)/1.5 "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
+a { color: inherit; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+a:hover { color: var(--accent); text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 var(--space-6); }
+header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1; }
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-6); padding-block: var(--space-2); }
+h1 { font-size: var(--text-base); font-weight: 600; }
+.tabs, .channels { display: flex; gap: var(--space-1); }
+.channels { margin-left: auto; }
+button, input, select { font: inherit; color: inherit; height: var(--control); border-radius: var(--radius); }
+button { border: 1px solid transparent; background: none; padding: 0 var(--space-3); cursor: pointer; white-space: nowrap; }
+button:disabled { opacity: 0.45; cursor: default; }
+button:hover:enabled { background: var(--sunken); }
+button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+button.plain { border-color: var(--border-strong); background: var(--surface); }
+input, select { border: 1px solid var(--border-strong); background: var(--surface); padding: 0 var(--space-3); }
+input::placeholder { color: var(--muted); opacity: 1; }
+
+.filters { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-6) var(--space-3); }
+.filters input { flex: 1 1 240px; min-width: 0; }
+.status { color: var(--muted); font-size: var(--text-sm); padding-bottom: var(--space-3); }
+main { padding-bottom: var(--space-8); }
+
+.muted { color: var(--muted); }
+.refs { margin-top: var(--space-3); font-size: var(--text-sm); display: grid; gap: var(--space-1); }
+
+/* One screen per sending: questions on the left, the open one on the right; on a phone it opens under its question. */
+.days { display: flex; gap: var(--space-2); }
+.board { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: var(--space-7); }
+.board > li { display: contents; }
+.pick { grid-column: 1; display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr) auto; height: auto; width: 100%;
+  padding: var(--space-3); text-align: left; white-space: normal; line-height: 1.4; }
+.n { font-variant-numeric: tabular-nums; }
+.pick .n, .pick .side, .pick small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.pick small { grid-column: 2; font-size: var(--text-sm); }
+.pick[aria-expanded="true"] { background: var(--accent-soft); font-weight: 600; }
+.open { grid-column: 2; grid-row: 1 / -1; padding: var(--space-3) 0 0 var(--space-7); border-left: 1px solid var(--border); }
+.open h2 { font-size: var(--text-xl); font-weight: 600; line-height: 1.3; text-wrap: pretty; }
+.open p { margin-top: var(--space-3); }
+
+.ranked { margin-top: var(--space-3); }
+.ranked li { display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr); padding-block: var(--space-2); border-top: 1px solid var(--border); }
+.ranked .n, .ranked small { color: var(--muted); font-size: var(--text-sm); }
+.ranked small { display: block; }
+
+.items { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.item { display: grid; grid-template-columns: 28px minmax(0, 1fr) 170px 88px 92px; gap: var(--space-4); align-items: start;
+  padding: var(--space-3) var(--space-4); }
+.item + .item { border-top: 1px solid var(--border); }
+.item a { font-weight: 500; }
+.item small, .item .meta { font-size: var(--text-sm); color: var(--muted); }
+.item small { display: block; }
+.item .time { text-align: right; font-variant-numeric: tabular-nums; }
+.new { color: var(--accent); font-size: var(--text-sm); font-weight: 600; margin-left: var(--space-2); }
+.cover { display: flex; gap: 3px; align-items: center; min-height: 22px; }
+.cover i { width: 5px; height: 14px; border-radius: 1px; background: var(--accent); }
+.item details { grid-column: 2 / -1; font-size: var(--text-sm); }
+.item summary { cursor: pointer; color: var(--accent); width: fit-content; min-height: calc(var(--control) - var(--space-3)); align-content: center; }
+.item summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.item details ul { display: grid; gap: var(--space-2); padding: var(--space-2) 0 var(--space-2) var(--space-4); border-left: 2px solid var(--border); }
+.item details a { font-weight: 400; }
+.more { display: block; margin: var(--space-4) auto 0; }
+.empty { padding: var(--space-8) 0; color: var(--muted); max-width: 60ch; }
+.error { color: var(--danger); }
+
+@media (max-width: 700px) {
+  .wrap { padding-inline: var(--space-4); }
+  .bar { gap: var(--space-1) var(--space-3); }
+  .channels { margin-left: 0; }
+  .tabs { width: 100%; order: 3; }
+  .tabs button { flex: 1; }
+  .filters select { flex: 1 1 40%; min-width: 0; }
+  .filters input { flex-basis: 100%; }
+  .days { flex: 1 1 100%; min-width: 0; }
+  .board { display: block; }
+  .open { padding: 0 var(--space-3) var(--space-4) 36px; border: 0; }
+  .open h2 { display: none; }
+  .item { grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: var(--space-1) var(--space-3); }
+  .item > :nth-child(2) { grid-column: 2 / -1; }
+  .item > :nth-child(3) { grid-column: 2; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <h1>Trend radar</h1>
+    <nav class="tabs" id="tabs" aria-label="Mục xem"></nav>
+    <div class="channels" id="channels" role="group" aria-label="Kênh"></div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="filters" id="filters" hidden>
+    <div class="days" id="days">
+      <button type="button" class="plain" id="older">Cũ hơn</button>
+      <select id="sent" aria-label="Lần gửi"></select>
+      <button type="button" class="plain" id="newer">Mới hơn</button>
+    </div>
+    <input id="q" type="search" placeholder="Tìm trong mục này" aria-label="Tìm kiếm">
+    <select id="kind" aria-label="Loại tin"></select>
+    <select id="source" aria-label="Nguồn"></select>
+    <select id="range" aria-label="Khoảng thời gian">
+      <option value="recent">48 giờ qua</option><option value="all">Tất cả (90 ngày)</option>
+    </select>
+    <select id="sort" aria-label="Sắp xếp">
+      <option value="score">Nóng nhất</option><option value="new">Mới nhất</option><option value="likes">Nhiều thích</option><option value="comments">Nhiều bình luận</option>
+    </select>
+  </div>
+  <p class="status" id="status" role="status">Đang đọc dữ liệu…</p>
+  <div id="view"></div>
+</main>
+<script>
+"use strict";
+const TABS = { topics: "Đề tài", clips: "Clip X", items: "Tin thu thập" };
+const KINDS = { question: "Câu hỏi tìm kiếm", trend: "Xu hướng", video: "Video X", discussion: "Thảo luận", popular: "Tin nổi bật", news: "Tin báo" };
+const DEFAULTS = { tab: "topics", channel: "", q: "", kind: "", source: "", range: "recent", sort: "score", sent: "", topic: "0", subject: "" };
+const PAGE = 100, CLIPS_SHOWN = 8;
+const $ = id => document.getElementById(id);
+const fromUrl = () => ({ ...DEFAULTS, ...Object.fromEntries(new URLSearchParams(location.hash.slice(1))) });
+const state = fromUrl();
+let data, shown = PAGE;
+
+// Every title comes from the web: text only ever goes in as text nodes, and links must be http(s).
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== ""));
+  return node;
+}
+function link(url, text) {
+  return /^https?:\/\//i.test(url || "") ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text) : el("span", {}, text);
+}
+const fold = s => (s || "").normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+const matches = (...texts) => { const all = fold(texts.join(" ")); return fold(state.q).split(/\s+/).every(w => all.includes(w)); };
+const VN = { timeZone: "Asia/Ho_Chi_Minh" };
+const day = t => new Date(t).toLocaleDateString("vi-VN", { ...VN, weekday: "long", day: "numeric", month: "numeric", year: "numeric" });
+const clock = t => new Date(t).toLocaleTimeString("vi-VN", { ...VN, hour: "2-digit", minute: "2-digit" });
+const stamp = t => new Date(t).toLocaleString("vi-VN", { ...VN, hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+const count = n => n.toLocaleString("vi-VN");
+
+// One article listed in several feeds is one row that names every feed. Search terms stay apart: two terms can share an article.
+function mergeSameLink(rows) {
+  const merged = new Map();
+  for (const row of rows) {
+    const id = row.kind === "trend" || !row.url ? row : row.url, old = merged.get(id);
+    if (!old) { merged.set(id, { ...row, sources: [row.source] }); continue; }
+    const newest = Date.parse(row.first_seen) > Date.parse(old.first_seen) ? row : old;
+    merged.set(id, { ...newest, sources: [...new Set([...old.sources, row.source])],
+      also_in: [...new Set([...(old.also_in || []), ...(row.also_in || [])])],
+      score: old.score === undefined ? row.score : Math.max(old.score, row.score ?? 0) });
+  }
+  return [...merged.values()];
+}
+
+function bySending(rows) {
+  const groups = new Map();
+  for (const row of rows) groups.set(row.sent_at, [...(groups.get(row.sent_at) || []), row]);
+  return [...groups].sort(([a], [b]) => Date.parse(b) - Date.parse(a));
+}
+function empty(text) { $("view").append(el("p", { className: "empty" }, text)); }
+
+function showTopics(channel) {
+  const sendings = bySending(channel.topics);
+  if (!sendings.length) {
+    $("days").hidden = true;
+    $("status").textContent = "";
+    return empty("Chưa gửi đề tài nào cho kênh này.");
+  }
+  const at = Math.max(0, sendings.findIndex(([sentAt]) => sentAt === state.sent));
+  const go = n => set({ sent: n ? sendings[n][0] : "", topic: "0", q: "" });
+  $("sent").replaceChildren(...sendings.map(([sentAt]) => new Option(`${day(sentAt)}, ${clock(sentAt)}`, sentAt)));
+  $("sent").value = sendings[at][0];
+  $("sent").onchange = () => go($("sent").selectedIndex);
+  for (const [id, to] of [["older", at + 1], ["newer", at - 1]]) {
+    $(id).disabled = !sendings[to];
+    $(id).onclick = () => go(to);
+  }
+  // A search looks through every sending, so the list then says which one each topic came from.
+  const numbered = sendings.flatMap(([, topics]) => topics.map((t, i) => ({ ...t, n: i + 1 })));
+  const rows = state.q
+    ? numbered.filter(t => matches(t.question, t.question_vi, t.angle, t.why_now, ...t.refs.map(r => r.title + " " + r.source)))
+    : numbered.filter(t => t.sent_at === sendings[at][0]);
+  $("status").textContent = state.q ? `${count(rows.length)} đề tài khớp, trong mọi lần gửi`
+    : `${count(rows.length)} đề tài, ${rows[0].method === "ai" ? "model AI chọn" : "chọn bằng điểm, không qua model"}`;
+  if (!rows.length) return empty(`Không có đề tài nào khớp “${state.q}”.`);
+  const open = rows[state.topic] ? Number(state.topic) : 0;
+  showBoard(rows.map((t, i) => ({
+    number: t.n, text: t.question, note: state.q ? stamp(t.sent_at) : "", choose: { topic: String(i) },
+    detail: i !== open ? null : () => [
+      el("h2", {}, t.question),
+      t.question_vi ? el("p", {}, t.question_vi) : null,
+      t.angle ? el("p", {}, t.angle) : null,
+      el("p", { className: "muted" }, "Vì sao lúc này: " + t.why_now),
+      el("ul", { className: "refs" }, ...mergeSameLink(t.refs).map(r =>
+        el("li", {}, link(r.url, r.title), el("span", { className: "muted" }, "  " + r.sources.join(", "))))),
+    ],
+  })));
+}
+
+// Entries on the left, the chosen one's detail on the right (below the entry on a phone).
+function showBoard(entries) {
+  const board = el("ol", { className: "board" }, ...entries.map(e => {
+    const pick = el("button", { type: "button", className: "pick", onclick: () => {
+      set(e.choose);
+      document.querySelector('.pick[aria-expanded="true"]').focus();
+    } }, el("span", { className: "n" }, String(e.number)), el("span", {}, e.text),
+      e.side ? el("span", { className: "side" }, e.side) : null, e.note ? el("small", {}, e.note) : null);
+    pick.setAttribute("aria-expanded", String(Boolean(e.detail)));
+    return el("li", {}, pick, e.detail ? el("div", { className: "open" }, ...e.detail().filter(Boolean)) : null);
+  }));
+  // The last row takes the slack, so a long text on the right does not stretch the entries apart.
+  board.style.gridTemplateRows = `repeat(${entries.length}, auto) 1fr`;
+  $("view").append(board);
+}
+
+function fill(id, all, options) {
+  if (state[id] && !options.some(([value]) => value === state[id])) options.push([state[id], KINDS[state[id]] || state[id]]);
+  $(id).replaceChildren(new Option(all, ""), ...options.map(([value, text]) => new Option(text, value)));
+  $(id).value = state[id];
+}
+
+function showClips(channel) {
+  // Collected posts, plus sent ones that are no longer stored. Only a sent clip has a Vietnamese translation.
+  const sent = new Map(channel.clips.map(c => [c.url, c]));
+  const found = channel.items.filter(i => i.kind === "video");
+  const stored = new Set(found.map(i => i.url));
+  const pool = [...found.map(i => ({ ...i, ...sent.get(i.url), group: i.source })),
+    ...channel.clips.filter(c => !stored.has(c.url)).map(c => ({ ...c, first_seen: c.sent_at }))]
+    .filter(c => state.range === "all" || c.score !== undefined).map(c => ({ ...c, score: c.heat }));
+  fill("source", "Mọi nhóm", Object.entries(data.clip_groups));
+  const rows = pool.filter(c => (!state.source || c.group === state.source) && matches(c.title, c.title_vi, c.topic)).sort(SORTS[state.sort] || SORTS.score);
+  if (!rows.length) {
+    $("status").textContent = "0 clip";
+    return empty(pool.length ? "Không có clip nào khớp bộ lọc."
+      : "Chưa có clip nào cho kênh này. Clip chỉ có ở kênh Mỹ, khi nguồn X (X_COOKIES) chạy được.");
+  }
+  const topics = new Map();
+  for (const clip of rows) topics.set(clip.topic, [...(topics.get(clip.topic) || []), clip]);
+  // A topic ranks by the sum over its clips; by its latest clip when sorting by time. Leftovers always come last.
+  const total = (clips, field) => clips.reduce((sum, c) => sum + (c[field] || 0), 0);
+  const rank = clips => ({ score: total(clips, "score"), likes: total(clips, "likes"), comments: total(clips, "comments"),
+    first_seen: clips.map(c => c.first_seen).sort().at(-1) });
+  const ranked = [...topics].map(([name, clips]) => ({ name, clips, ...rank(clips) })).sort((x, y) =>
+    (x.name === data.other_topic) - (y.name === data.other_topic) || (SORTS[state.sort] || SORTS.score)(x, y));
+  $("status").textContent = `${count(rows.length)} clip trong ${count(ranked.length)} chủ đề, ${count(rows.filter(c => c.sent_at).length)} đã gửi. Lời người đăng, chưa kiểm chứng.`;
+  const chosen = Math.max(0, ranked.findIndex(t => t.name === state.subject));
+  const limit = shown / PAGE * CLIPS_SHOWN;
+  showBoard(ranked.map((t, i) => ({
+    number: i + 1, text: t.name, side: `${count(t.clips.length)} clip`, choose: { subject: t.name },
+    detail: i !== chosen ? null : () => [
+      el("h2", {}, t.name),
+      el("p", { className: "muted" }, `${count(t.clips.length)} clip, ${count(t.likes)} thích, ${count(t.comments)} bình luận`),
+      el("ol", { className: "ranked" }, ...t.clips.slice(0, limit).map((c, n) => el("li", {},
+        el("span", { className: "n" }, String(n + 1)),
+        el("div", {}, link(c.url, c.title), c.title_vi ? el("small", {}, c.title_vi) : null,
+          el("small", {}, `${count(c.likes)} thích, ${count(c.comments)} bình luận, ${stamp(c.first_seen)}`, c.sent_at ? el("span", { className: "new" }, "Đã gửi") : null))))),
+      t.clips.length > limit ? el("button", { className: "plain more", onclick: () => { shown += PAGE; draw(); } }, `Xem thêm (còn ${count(t.clips.length - limit)})`) : null,
+    ],
+  })));
+}
+
+const SORTS = {
+  score: (a, b) => (b.score || 0) - (a.score || 0) || Date.parse(b.first_seen) - Date.parse(a.first_seen),
+  new: (a, b) => Date.parse(b.first_seen) - Date.parse(a.first_seen),
+  likes: (a, b) => (b.likes || 0) - (a.likes || 0),
+  comments: (a, b) => (b.comments || 0) - (a.comments || 0),
+};
+function showItems(channel) {
+  // Only items of the last 48 hours carry a score.
+  const pool = mergeSameLink(channel.items).filter(i => state.range === "all" || i.score !== undefined);
+  fill("kind", "Mọi loại", Object.entries(KINDS).filter(([k]) => pool.some(i => i.kind === k)));
+  fill("source", "Mọi nguồn", [...new Set(pool.flatMap(i => i.sources))].sort().map(s => [s, s]));
+  const rows = pool.filter(i => (!state.kind || i.kind === state.kind) && (!state.source || i.sources.includes(state.source))
+    && matches(i.title, i.context)).sort(SORTS[state.sort] || SORTS.score);
+  // Rows are already sorted, so the first of each story leads its group.
+  const stories = new Map();
+  for (const row of rows) stories.set(row.story, [...(stories.get(row.story) || []), row]);
+  const groups = [...stories.values()];
+  $("status").textContent = `${count(rows.length)} tin, gộp thành ${count(groups.length)} nhóm. Mỗi vạch xanh là một nguồn khác cũng đưa tin này.`;
+  if (!rows.length) {
+    empty("Không có tin nào khớp bộ lọc.");
+    $("view").append(el("button", { className: "plain", onclick: () => set({ q: "", kind: "", source: "", range: "recent" }) }, "Xóa bộ lọc"));
+    return;
+  }
+  $("view").append(el("ul", { className: "items" }, ...groups.slice(0, shown).map(([i, ...others], n) => {
+    const also = [...new Set([...(i.also_in || []), ...others.flatMap(o => o.sources)])].filter(s => !i.sources.includes(s));
+    const label = also.length ? "Cũng có ở: " + also.join(", ") : "";
+    const cover = el("div", { className: "cover", title: label }, ...also.map(() => el("i")));
+    if (label) { cover.setAttribute("role", "img"); cover.setAttribute("aria-label", label); }
+    return el("li", { className: "item" },
+      el("span", { className: "n meta" }, String(n + 1)),
+      el("div", {}, link(i.url, i.title), i.is_new ? el("span", { className: "new" }, "Mới") : null,
+        i.context ? el("small", {}, i.context) : null, i.traffic ? el("small", {}, i.kind === "trend" ? `${i.traffic} lượt tìm` : i.traffic) : null),
+      el("div", { className: "meta" }, KINDS[i.kind] || i.kind, el("small", {}, i.sources.join(", "))),
+      cover,
+      el("time", { className: "meta time", dateTime: i.first_seen, title: "Lần đầu thấy" }, stamp(i.first_seen)),
+      others.length ? el("details", {}, el("summary", {}, `${count(others.length)} tin tương tự`),
+        el("ul", {}, ...others.map(o => el("li", {}, link(o.url, o.title),
+          el("span", { className: "muted" }, `  ${o.sources.join(", ")}, ${stamp(o.first_seen)}`))))) : null);
+  })));
+  if (groups.length > shown) $("view").append(el("button", { className: "plain more", onclick: () => { shown += PAGE; draw(); } },
+    `Xem thêm (còn ${count(groups.length - shown)} nhóm)`));
+}
+
+function draw() {
+  if (!TABS[state.tab]) state.tab = DEFAULTS.tab;
+  const channel = data.channels.find(c => c.id === state.channel) || data.channels[0];
+  state.channel = channel.id;
+  const pick = (field, options) => options.map(([value, text]) => {
+    const button = el("button", { type: "button", onclick: () => set(field === "channel" ? { channel: value, source: "", kind: "", sent: "", topic: "0", subject: "" } : { tab: value, source: "", kind: "", q: "" }) }, text);
+    button.setAttribute("aria-pressed", String(state[field] === value));
+    return button;
+  });
+  // Rebuilding the buttons would drop keyboard focus, so put it back on the same one.
+  for (const [id, field, options] of [["tabs", "tab", Object.entries(TABS)], ["channels", "channel", data.channels.map(c => [c.id, c.name])]]) {
+    const focused = [...$(id).children].indexOf(document.activeElement);
+    $(id).replaceChildren(...pick(field, options));
+    if (focused >= 0) $(id).children[focused].focus();
+  }
+  $("filters").hidden = false;
+  $("kind").hidden = state.tab !== "items";
+  for (const id of ["source", "range", "sort"]) $(id).hidden = state.tab === "topics";
+  $("days").hidden = state.tab !== "topics";
+  if ($("q").value !== state.q) $("q").value = state.q;
+  $("range").value = state.range;
+  $("sort").value = state.sort;
+  $("view").replaceChildren();
+  ({ topics: showTopics, clips: showClips, items: showItems })[state.tab](channel);
+}
+function set(change) {
+  Object.assign(state, change);
+  shown = PAGE;
+  history.replaceState(null, "", "#" + new URLSearchParams(Object.entries(state).filter(([k, v]) => v !== DEFAULTS[k])));
+  draw();
+}
+
+addEventListener("hashchange", () => { if (data) set(fromUrl()); });
+
+let typing;
+$("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => set({ q: $("q").value, topic: "0" }), 150); });
+for (const id of ["kind", "source", "range", "sort"]) $(id).addEventListener("change", () => set({ [id]: $(id).value }));
+
+fetch("data.json").then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then(reply => { data = reply; draw(); })
+  .catch(error => {
+    $("status").textContent = `Không đọc được dữ liệu (${error.message}). Tải lại trang; nếu đang chạy radar.py ui thì kiểm tra cửa sổ đó.`;
+    $("status").classList.add("error");
+  });
+</script>
+</body>
+</html>
